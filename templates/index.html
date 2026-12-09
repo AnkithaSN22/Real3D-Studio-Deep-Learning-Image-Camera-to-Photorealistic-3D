@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real3D Studio — Deep Learning Image &amp; Camera to 3D</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/static/vendor/three/three.module.min.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">3D</div>
+        <div>
+          <h1>Real3D Studio</h1>
+          <p>Monocular Deep Learning 2D &rarr; Photorealistic 3D Scene &amp; Human Reconstruction</p>
+        </div>
+      </div>
+      <div class="header-status">
+        <span id="deviceBadge" class="pill pill-muted">Checking device...</span>
+        <span id="perfBadge" class="pill pill-accent hidden">0 ms</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Control Sidebar -->
+      <aside class="sidebar">
+        <!-- Input Mode Switcher -->
+        <section class="panel">
+          <div class="panel-title">Input Source</div>
+          <div class="segmented" id="inputModeTabs">
+            <button type="button" class="seg-btn active" data-mode="image">Image Upload</button>
+            <button type="button" class="seg-btn" data-mode="camera">Camera / Webcam</button>
+          </div>
+
+          <!-- Image Upload Panel -->
+          <div id="imageInputPane" class="input-pane">
+            <label class="dropzone" id="dropzone">
+              <input type="file" id="imageFileInput" accept="image/*" hidden />
+              <div id="dropzonePlaceholder">
+                <div class="dz-icon">&#128247;</div>
+                <div class="dz-title">Drop photo here or click to browse</div>
+                <div class="dz-sub">Supports JPG, PNG, WEBP (people + indoor/outdoor scenes)</div>
+              </div>
+              <img id="uploadPreviewImg" class="preview-thumb hidden" alt="Selected photo" />
+            </label>
+          </div>
+
+          <!-- Camera Input Panel -->
+          <div id="cameraInputPane" class="input-pane hidden">
+            <div class="camera-box">
+              <video id="webcamVideo" autoplay playsinline muted></video>
+              <div id="cameraOverlayHint" class="camera-hint">Camera stopped</div>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnStartCam" class="btn btn-secondary">Start Camera</button>
+              <button type="button" id="btnOpenCVSnap" class="btn btn-secondary" title="Capture via local OpenCV camera if browser webcam is unavailable">Local Snap</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnCapture3D" class="btn btn-primary" disabled>Capture &rarr; High-Res 3D</button>
+            </div>
+            <label class="toggle-row live-toggle">
+              <input type="checkbox" id="chkLiveStream" disabled />
+              <span>Live Camera &rarr; Real-Time 3D Stream</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Deep Learning & 3D Parameters -->
+        <section class="panel">
+          <div class="panel-title">Deep Learning &amp; Geometry</div>
+
+          <div class="field">
+            <label for="selQuality">Depth Model Quality</label>
+            <select id="selQuality">
+              <option value="fast" selected>Depth Anything V2 Small (Fast)</option>
+              <option value="high">Depth Anything V2 Base (High Detail)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="rngDepth">3D Depth Strength</label>
+              <span id="valDepth">1.00x</span>
+            </div>
+            <input type="range" id="rngDepth" min="0.3" max="2.4" step="0.05" value="1.0" />
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="rngRelief">Person 3D Volume Boost</label>
+              <span id="valRelief">0.28</span>
+            </div>
+            <input type="range" id="rngRelief" min="0.0" max="0.8" step="0.02" value="0.28" />
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="rngTear">Silhouette Edge Clean-up</label>
+              <span id="valTear">0.14</span>
+            </div>
+            <input type="range" id="rngTear" min="0.05" max="0.45" step="0.01" value="0.14" />
+          </div>
+
+          <div class="field">
+            <div class="field-head">
+              <label for="rngFov">Camera FOV</label>
+              <span id="valFov">55&deg;</span>
+            </div>
+            <input type="range" id="rngFov" min="35" max="85" step="1" value="55" />
+          </div>
+
+          <label class="toggle-row">
+            <input type="checkbox" id="chkInpaint" checked />
+            <span>Inpaint occluded surroundings behind person</span>
+          </label>
+
+          <button type="button" id="btnReconstruct" class="btn btn-primary btn-full">
+            Convert to 3D Scene
+          </button>
+        </section>
+
+        <!-- Export -->
+        <section class="panel">
+          <div class="panel-title">Export 3D Assets</div>
+          <div class="btn-row">
+            <a id="btnDownloadGlb" class="btn btn-secondary disabled" href="#" download>Download .GLB</a>
+            <a id="btnDownloadPly" class="btn btn-secondary disabled" href="#" download>Download .PLY</a>
+          </div>
+          <div id="statsText" class="stats-box">No 3D scene generated yet.</div>
+        </section>
+      </aside>
+
+      <!-- Center 3D Viewport + Bottom AI Inspector -->
+      <section class="stage-area">
+        <div class="viewport-card">
+          <div class="viewport-toolbar">
+            <div class="segmented compact" id="viewModeTabs">
+              <button type="button" class="seg-btn active" data-view="mesh">Photorealistic Mesh</button>
+              <button type="button" class="seg-btn" data-view="points">3D Point Cloud</button>
+              <button type="button" class="seg-btn" data-view="wireframe">Mesh + Wire</button>
+            </div>
+
+            <div class="toolbar-actions">
+              <label class="pill-toggle">
+                <input type="checkbox" id="chkShading" />
+                <span>3D Shading</span>
+              </label>
+              <label class="pill-toggle">
+                <input type="checkbox" id="chkParallax" checked />
+                <span>Auto-Parallax</span>
+              </label>
+              <button type="button" id="btnResetCam" class="btn btn-sm">Reset View</button>
+            </div>
+          </div>
+
+          <div id="viewport3d" class="viewport-canvas-wrap">
+            <div id="emptyState" class="empty-state">
+              <div class="empty-orb"></div>
+              <h2>Upload a Photo or Use Your Camera</h2>
+              <p>Deep learning estimates metric-shaped depth, segments the person from surroundings, inpaints occluded edges, and renders a lifelike 3D scene you can orbit &amp; export.</p>
+            </div>
+            <div id="loadingOverlay" class="loading-overlay hidden">
+              <div class="spinner"></div>
+              <div id="loadingLabel">Running Deep Depth &amp; 3D Reconstruction...</div>
+            </div>
+            <div class="hud-hint">Drag to Orbit &bull; Scroll to Zoom &bull; Right-Drag to Pan</div>
+          </div>
+        </div>
+
+        <!-- AI Pipeline Inspector Strip -->
+        <div class="inspector-strip">
+          <div class="insp-card">
+            <div class="insp-label">1. Original Input</div>
+            <img id="inspOriginal" alt="Original" />
+          </div>
+          <div class="insp-card">
+            <div class="insp-label">2. Deep Depth Map</div>
+            <img id="inspDepth" alt="Depth Map" />
+          </div>
+          <div class="insp-card">
+            <div class="insp-label">3. Person Segmentation</div>
+            <img id="inspMask" alt="Person Mask" />
+          </div>
+          <div class="insp-card">
+            <div class="insp-label">4. Inpainted Surroundings</div>
+            <img id="inspInpaint" alt="Inpainted Background" />
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/static/js/viewer3d.js"></script>
+</body>
+</html>
